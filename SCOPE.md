@@ -1,4 +1,4 @@
-# tf-mod-aws-guardduty — SCOPE
+# terraform-aws-guardduty — SCOPE
 
 Composite module for Amazon GuardDuty: the detector, suppression/archival filters, optional
 member accounts, an optional S3 publishing destination, and optional trusted-IP / threat-intel
@@ -23,8 +23,8 @@ The module manages **all** of the following (allow-list):
 
 Referenced by `arn`, never created here:
 
-- S3 bucket for findings publishing — `destination_arn` (from `tf-mod-aws-s3-bucket`)
-- KMS CMK encrypting the publishing destination — `kms_key_arn` (from `tf-mod-aws-kms`)
+- S3 bucket for findings publishing — `destination_arn` (from `terraform-aws-s3-bucket`)
+- KMS CMK encrypting the publishing destination — `kms_key_arn` (from `terraform-aws-kms`)
 - IP/threat-list source objects in S3 — by S3 object URI
 - Member AWS accounts — referenced by account id / email (not created here)
 
@@ -32,10 +32,10 @@ Referenced by `arn`, never created here:
 
 | Input | Type | Source module |
 |---|---|---|
-| `publishing_destination.destination_arn` | `string` (S3 bucket ARN) | `tf-mod-aws-s3-bucket` |
-| `publishing_destination.kms_key_arn` | `string` (KMS key ARN) | `tf-mod-aws-kms` |
-| `ip_sets[*].location` | `string` (S3 object URI) | `tf-mod-aws-s3-bucket` |
-| `threatintel_sets[*].location` | `string` (S3 object URI) | `tf-mod-aws-s3-bucket` |
+| `publishing_destination.destination_arn` | `string` (S3 bucket ARN) | `terraform-aws-s3-bucket` |
+| `publishing_destination.kms_key_arn` | `string` (KMS key ARN) | `terraform-aws-kms` |
+| `ip_sets[*].location` | `string` (S3 object URI) | `terraform-aws-s3-bucket` |
+| `threatintel_sets[*].location` | `string` (S3 object URI) | `terraform-aws-s3-bucket` |
 
 ## Required IAM permissions
 
@@ -64,8 +64,8 @@ No `iam:PassRole` required by this module.
   Creating a second in the same Region fails — design accordingly.
 - **Publishing destination (optional):** the target S3 bucket policy must allow
   `guardduty.amazonaws.com` to `s3:PutObject`, and the KMS key policy must allow GuardDuty to
-  `kms:GenerateDataKey`. Wire `destination_arn` from `tf-mod-aws-s3-bucket` and `kms_key_arn`
-  from `tf-mod-aws-kms`.
+  `kms:GenerateDataKey`. Wire `destination_arn` from `terraform-aws-s3-bucket` and `kms_key_arn`
+  from `terraform-aws-kms`.
 - **Organization-wide (optional):** multi-account GuardDuty requires AWS Organizations and a
   **delegated administrator** (`guardduty:EnableOrganizationAdminAccount` from the management
   account); members are then added by account id/email.
@@ -131,7 +131,7 @@ No `iam:PassRole` required by this module.
 - One composite owns the detector plus filters, members, publishing destination, and IP/threat
   sets so a single call yields a fully configured threat-detection posture.
 - The findings S3 bucket and KMS key are deliberately **out of scope** (referenced by ARN) —
-  they are shared governance resources owned by `tf-mod-aws-s3-bucket` / `tf-mod-aws-kms`.
+  they are shared governance resources owned by `terraform-aws-s3-bucket` / `terraform-aws-kms`.
 - Members, publishing, filters, IP sets, and threat-intel sets are all **optional**
   (`map(object(...))` defaulting `{}` / nullable) and rendered via `for_each` / `dynamic`
   blocks. Org delegated-admin is documented as a prerequisite rather than managed here.

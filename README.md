@@ -15,7 +15,7 @@
 - 🛡️ **Threat detection, fully wired.** Creates `aws_guardduty_detector` (the keystone) plus everything that is meaningless without it: finding filters, member-account invitations, an S3 publishing destination, and trusted-IP / threat-intel sets.
 - 🟢 **On by default.** The secure baseline enables the detector, turns on **every supported protection plan** (S3 Protection, EKS audit-log monitoring, Malware Protection / EBS scan), and selects the **fastest** finding-publishing cadence (`FIFTEEN_MINUTES`) — the tightest detection-to-response loop for a regulated FI.
 - 🔁 **Correct ordering, automatically.** Every child resource references the detector by `id`, so Terraform's dependency graph encodes `detector → filters / members / publishing / IP sets / threat sets` and tears down in reverse on destroy.
-- 🔐 **Encrypted export.** Wire `destination_arn` from `tf-mod-aws-s3-bucket` and `kms_key_arn` from `tf-mod-aws-kms` to ship findings to an SSE-KMS bucket — GuardDuty **requires** a KMS key for the publishing destination.
+- 🔐 **Encrypted export.** Wire `destination_arn` from `terraform-aws-s3-bucket` and `kms_key_arn` from `terraform-aws-kms` to ship findings to an SSE-KMS bucket — GuardDuty **requires** a KMS key for the publishing destination.
 - 🧮 **Collections as data.** `filters`, `members`, `ip_sets`, and `threatintel_sets` are `map(object(...))` collections rendered with `for_each` — keyed by stable caller strings, with per-item `tags` merged over module tags.
 - 🏢 **Multi-account ready.** Supply `members` in the delegated-administrator account to invite/associate member accounts under this detector.
 - 🏷️ **Tags where they're accepted.** `var.tags` flows to the **taggable** GuardDuty resources (detector, filters, publishing destination, IP sets, threat-intel sets) and merges with provider `default_tags`; **members are not taggable**.
@@ -38,16 +38,16 @@ Whether it's a star, a professional connection, or a coffee, every gesture helps
 
 ## 🗺️ Where this fits in the family
 
-`tf-mod-aws-guardduty` is a **security consumer** — it wires foundation resources (a findings bucket, a CMK) into the account's threat-detection plane and feeds findings downstream to aggregation and response.
+`terraform-aws-guardduty` is a **security consumer** — it wires foundation resources (a findings bucket, a CMK) into the account's threat-detection plane and feeds findings downstream to aggregation and response.
 
 ```mermaid
 flowchart LR
- s3["tf-mod-aws-s3-bucket<br/>findings export + IP/threat lists"]
- kms["tf-mod-aws-kms<br/>publishing CMK"]
- gd["tf-mod-aws-guardduty"]
- hub["tf-mod-aws-security-hub<br/>findings aggregation"]
- eb["tf-mod-aws-eventbridge<br/>finding-driven response"]
- cfg["tf-mod-aws-config<br/>compliance plane"]
+ s3["terraform-aws-s3-bucket<br/>findings export + IP/threat lists"]
+ kms["terraform-aws-kms<br/>publishing CMK"]
+ gd["terraform-aws-guardduty"]
+ hub["terraform-aws-security-hub<br/>findings aggregation"]
+ eb["terraform-aws-eventbridge<br/>finding-driven response"]
+ cfg["terraform-aws-config<br/>compliance plane"]
 
  s3 -->|"destination_arn / ip_sets[*].location"| gd
  kms -->|"kms_key_arn"| gd
@@ -64,7 +64,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
- subgraph mod["tf-mod-aws-guardduty"]
+ subgraph mod["terraform-aws-guardduty"]
  det["aws_guardduty_detector.this<br/>(keystone)<br/>enable + datasources + frequency"]
  filt["aws_guardduty_filter.this<br/>for_each filters"]
  mem["aws_guardduty_member.this<br/>for_each members"]
@@ -122,7 +122,7 @@ Least-privilege actions the **Terraform execution identity** needs to manage thi
 | `iam:CreateServiceLinkedRole` | SLR auto-creation for `guardduty.amazonaws.com` | First detector enablement only |
 | `guardduty:EnableOrganizationAdminAccount` | Org-wide delegated administrator | Management account only; optional (out of module scope) |
 
-> 🔒 **The publishing grants are not on the Terraform identity.** The findings bucket policy must grant **`guardduty.amazonaws.com`** `s3:PutObject` / `s3:GetBucketLocation`, and the CMK key policy must grant GuardDuty `kms:GenerateDataKey` / `kms:Decrypt`. These are configured on the bucket (`tf-mod-aws-s3-bucket`) and key (`tf-mod-aws-kms`), **not** here — GuardDuty validates them at create time and `CreatePublishingDestination` fails if they are missing.
+> 🔒 **The publishing grants are not on the Terraform identity.** The findings bucket policy must grant **`guardduty.amazonaws.com`** `s3:PutObject` / `s3:GetBucketLocation`, and the CMK key policy must grant GuardDuty `kms:GenerateDataKey` / `kms:Decrypt`. These are configured on the bucket (`terraform-aws-s3-bucket`) and key (`terraform-aws-kms`), **not** here — GuardDuty validates them at create time and `CreatePublishingDestination` fails if they are missing.
 
 > ℹ️ **No `iam:PassRole`.** GuardDuty uses a service-linked role it manages itself; this module passes no IAM role.
 
@@ -132,7 +132,7 @@ Least-privilege actions the **Terraform execution identity** needs to manage thi
 
 - **Service-linked role.** GuardDuty uses `AWSServiceRoleForAmazonGuardDuty` (auto-created via `iam:CreateServiceLinkedRole` on first detector enablement). No customer role is passed.
 - **One detector per Region (hard limit).** GuardDuty allows exactly **one detector per account per Region** — not adjustable. Instantiating this module twice in the same account+Region fails on the second detector. Use provider aliases (one module instance per Region).
-- **Publishing destination (optional).** The target S3 bucket policy must allow `guardduty.amazonaws.com` to `s3:PutObject` + `s3:GetBucketLocation`, and the **KMS key is mandatory** — GuardDuty enforces SSE-KMS on exported findings and the key policy must allow GuardDuty `kms:GenerateDataKey`. Wire `destination_arn` from `tf-mod-aws-s3-bucket` and `kms_key_arn` from `tf-mod-aws-kms`. See [Exporting findings](https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_exportfindings.html).
+- **Publishing destination (optional).** The target S3 bucket policy must allow `guardduty.amazonaws.com` to `s3:PutObject` + `s3:GetBucketLocation`, and the **KMS key is mandatory** — GuardDuty enforces SSE-KMS on exported findings and the key policy must allow GuardDuty `kms:GenerateDataKey`. Wire `destination_arn` from `terraform-aws-s3-bucket` and `kms_key_arn` from `terraform-aws-kms`. See [Exporting findings](https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_exportfindings.html).
 - **Trusted-IP / threat-intel list sources.** `ip_sets[*].location` / `threatintel_sets[*].location` point at an S3 object (or HTTPS URL); the object must exist and be readable before apply. Lists can be `TXT`, `STIX`, `OTX_CSV`, `ALIEN_VAULT`, `PROOF_POINT`, or `FIRE_EYE`. Only the **primary** account may manage IP/threat sets.
 - **Organization-wide (optional).** Multi-account GuardDuty requires AWS Organizations and a **delegated administrator** (`guardduty:EnableOrganizationAdminAccount` from the management account). That delegation is a **prerequisite**, not managed here; once delegated, add accounts via `members`.
 - **Quotas** (per [Amazon GuardDuty quotas](https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_limits.html) — Region-specific, **none adjustable**):
@@ -149,7 +149,7 @@ Least-privilege actions the **Terraform execution identity** needs to manage thi
 ## 📁 Module Structure
 
 ```
-tf-mod-aws-guardduty/
+terraform-aws-guardduty/
 ├── providers.tf # required_providers (aws >= 6.0, < 7.0); no provider block
 ├── variables.tf # enable → frequency → datasources → filters → members → publishing → ip/threat sets → tags → timeouts
 ├── main.tf # detector (this) → filters / members / publishing / ip sets / threat sets
@@ -166,7 +166,7 @@ Smallest secure call — detector on, every protection plan enabled, fastest pub
 
 ```hcl
 module "guardduty" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-guardduty?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-guardduty?ref=v1.0.0"
 
   # Secure defaults already on: enable = true, all protection plans ON,
   # finding_publishing_frequency = FIFTEEN_MINUTES. No further input needed
@@ -187,10 +187,10 @@ module "guardduty" {
 
 | Input | Type | Source module |
 |---|---|---|
-| `publishing_destination.destination_arn` | `string` (S3 bucket ARN, ±prefix) | `tf-mod-aws-s3-bucket` |
-| `publishing_destination.kms_key_arn` | `string` (KMS key ARN) | `tf-mod-aws-kms` |
-| `ip_sets[*].location` | `string` (S3 object URI / HTTPS) | `tf-mod-aws-s3-bucket` |
-| `threatintel_sets[*].location` | `string` (S3 object URI / HTTPS) | `tf-mod-aws-s3-bucket` |
+| `publishing_destination.destination_arn` | `string` (S3 bucket ARN, ±prefix) | `terraform-aws-s3-bucket` |
+| `publishing_destination.kms_key_arn` | `string` (KMS key ARN) | `terraform-aws-kms` |
+| `ip_sets[*].location` | `string` (S3 object URI / HTTPS) | `terraform-aws-s3-bucket` |
+| `threatintel_sets[*].location` | `string` (S3 object URI / HTTPS) | `terraform-aws-s3-bucket` |
 | `members[*].account_id` / `.email` | `string` | member AWS accounts (not created here) |
 
 ### Emits
@@ -218,7 +218,7 @@ module "guardduty" {
 
 ```hcl
 module "guardduty" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-guardduty?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-guardduty?ref=v1.0.0"
 
   # enable = true, all protection plans ON, FIFTEEN_MINUTES — all defaults.
 }
@@ -235,7 +235,7 @@ provider "aws" {
 }
 
 module "guardduty" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-guardduty?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-guardduty?ref=v1.0.0"
 
   tags = {
     Environment = "prod" # resource tag — wins over default_tags on key conflict
@@ -252,11 +252,11 @@ module "guardduty" {
 
 ```hcl
 module "guardduty" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-guardduty?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-guardduty?ref=v1.0.0"
 
   publishing_destination = {
-    destination_arn = "${module.findings_bucket.arn}/guardduty" # from tf-mod-aws-s3-bucket
-    kms_key_arn     = module.findings_kms.arn                   # from tf-mod-aws-kms (REQUIRED)
+    destination_arn = "${module.findings_bucket.arn}/guardduty" # from terraform-aws-s3-bucket
+    kms_key_arn     = module.findings_kms.arn                   # from terraform-aws-kms (REQUIRED)
   }
 }
 # The bucket policy must allow guardduty.amazonaws.com s3:PutObject + s3:GetBucketLocation,
@@ -269,7 +269,7 @@ module "guardduty" {
 
 ```hcl
 module "guardduty" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-guardduty?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-guardduty?ref=v1.0.0"
 
   # Opt-out of the fastest default (documented exception). New findings still
   # publish immediately; this only affects UPDATES to existing findings.
@@ -283,7 +283,7 @@ module "guardduty" {
 
 ```hcl
 module "guardduty" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-guardduty?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-guardduty?ref=v1.0.0"
 
   # Every plan defaults to enabled; turn off only EKS audit-log monitoring.
   datasources = {
@@ -299,7 +299,7 @@ module "guardduty" {
 
 ```hcl
 module "guardduty" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-guardduty?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-guardduty?ref=v1.0.0"
 
   # Manage feature toggles out-of-band (aws_guardduty_detector_feature) — render no
   # datasources block at all. The detector stays enabled; features default to AWS's.
@@ -313,7 +313,7 @@ module "guardduty" {
 
 ```hcl
 module "guardduty" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-guardduty?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-guardduty?ref=v1.0.0"
 
   filters = {
     archive-low-sev-test-vpc = {
@@ -337,11 +337,11 @@ module "guardduty" {
 
 ```hcl
 module "guardduty" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-guardduty?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-guardduty?ref=v1.0.0"
 
   ip_sets = {
     corp-egress = {
-      location = "https://s3.amazonaws.com/${module.trusted_lists.id}/trusted-ips.txt" # from tf-mod-aws-s3-bucket
+      location = "https://s3.amazonaws.com/${module.trusted_lists.id}/trusted-ips.txt" # from terraform-aws-s3-bucket
       format   = "TXT"
       activate = true
     }
@@ -357,11 +357,11 @@ module "guardduty" {
 
 ```hcl
 module "guardduty" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-guardduty?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-guardduty?ref=v1.0.0"
 
   threatintel_sets = {
     known-bad-actors = {
-      location = "s3://${module.trusted_lists.id}/threat-list.txt" # from tf-mod-aws-s3-bucket
+      location = "s3://${module.trusted_lists.id}/threat-list.txt" # from terraform-aws-s3-bucket
       format   = "TXT"
       activate = true
     }
@@ -380,7 +380,7 @@ module "guardduty" {
 
 ```hcl
 module "guardduty" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-guardduty?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-guardduty?ref=v1.0.0"
 
   members = {
     audit = {
@@ -404,7 +404,7 @@ module "guardduty" {
 
 ```hcl
 module "guardduty" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-guardduty?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-guardduty?ref=v1.0.0"
 
   members  = { audit = { account_id = "123456789012", email = "security+audit@financialpartners.com" } }
   timeouts = { create = "10m", update = "10m" } # member ops are the only sub-resource exposing timeouts
@@ -417,7 +417,7 @@ module "guardduty" {
 
 ```hcl
 module "guardduty" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-guardduty?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-guardduty?ref=v1.0.0"
 
   # Secure-by-default opt-out: stops monitoring but retains existing findings.
   # NOT the same as destroying the detector (which deletes findings). Discouraged for PII/privacy-regulation.
@@ -437,11 +437,11 @@ provider "aws" { alias = "west"
 }
 
 module "guardduty_use1" {
- source = "git::https://github.com/microsoftexpert/tf-mod-aws-guardduty?ref=v1.0.0"
+ source = "git::https://github.com/microsoftexpert/terraform-aws-guardduty?ref=v1.0.0"
 }
 
 module "guardduty_usw2" {
- source = "git::https://github.com/microsoftexpert/tf-mod-aws-guardduty?ref=v1.0.0"
+ source = "git::https://github.com/microsoftexpert/terraform-aws-guardduty?ref=v1.0.0"
  providers = { aws = aws.west }
 }
 ```
@@ -453,14 +453,14 @@ module "guardduty_usw2" {
 ```hcl
 # Customer-managed CMK for findings-at-rest
 module "findings_kms" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-kms?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-kms?ref=v1.0.0"
   alias  = "casey/guardduty-findings"
   #... key policy grants guardduty.amazonaws.com kms:GenerateDataKey
 }
 
 # Secure export bucket (SSE-KMS, public access blocked) with the GuardDuty bucket policy
 module "findings_bucket" {
-  source      = "git::https://github.com/microsoftexpert/tf-mod-aws-s3-bucket?ref=v1.0.0"
+  source      = "git::https://github.com/microsoftexpert/terraform-aws-s3-bucket?ref=v1.0.0"
   bucket      = "casey-aws-guardduty-findings"
   kms_key_arn = module.findings_kms.arn
   #... attach the guardduty.amazonaws.com bucket policy (s3:PutObject + s3:GetBucketLocation)
@@ -468,7 +468,7 @@ module "findings_bucket" {
 
 # This module — detector + protection plans + encrypted export + trusted/threat lists
 module "guardduty" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-guardduty?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-guardduty?ref=v1.0.0"
 
   publishing_destination = {
     destination_arn = "${module.findings_bucket.arn}/guardduty"
@@ -562,7 +562,7 @@ Secure-by-default posture and every opt-out, explicitly:
 > The module bakes in *detection posture* (detector on, every plan on, fastest publishing, encrypted export when used) and deliberately leaves *what to suppress* (`filters`, `ip_sets`) to the caller — suppression is a reviewed security decision owned by the security team, never a convenience default.
 
 Other principles:
-- **One composite, one keystone.** The detector owns only the resources meaningless without it (filters, members, publishing, IP/threat sets). The findings **bucket** and **CMK** are deliberately out of scope (referenced by ARN) — shared governance resources owned by `tf-mod-aws-s3-bucket` and `tf-mod-aws-kms` — keeping blast radius to the GuardDuty service plane.
+- **One composite, one keystone.** The detector owns only the resources meaningless without it (filters, members, publishing, IP/threat sets). The findings **bucket** and **CMK** are deliberately out of scope (referenced by ARN) — shared governance resources owned by `terraform-aws-s3-bucket` and `terraform-aws-kms` — keeping blast radius to the GuardDuty service plane.
 - **`for_each`, never `count`,** for every collection — keyed by stable caller strings so reorders don't churn the plan.
 - **Primary outputs `id` + `arn`**, plus per-collection id/ARN maps and `tags_all`.
 
@@ -619,7 +619,7 @@ filter_arns = {
 |---|---|---|
 | `BadRequestException: The request is rejected because a detector already exists` | A detector already exists in this account+Region (hard limit of 1) | Import the existing detector, or manage GuardDuty from a single module instance per Region |
 | `BadRequestException` on `CreatePublishingDestination` | Bucket policy missing the `guardduty.amazonaws.com` grants, or KMS key policy denies GuardDuty | Grant `s3:PutObject` + `s3:GetBucketLocation` to GuardDuty on the bucket and `kms:GenerateDataKey` on the CMK; add a root `depends_on` |
-| `publishing_destination` plan churns / `kms_key_arn` rejected | KMS key is mandatory and must be a valid CMK ARN | Supply `kms_key_arn` from `tf-mod-aws-kms` — GuardDuty enforces SSE-KMS on exports |
+| `publishing_destination` plan churns / `kms_key_arn` rejected | KMS key is mandatory and must be a valid CMK ARN | Supply `kms_key_arn` from `terraform-aws-kms` — GuardDuty enforces SSE-KMS on exports |
 | Second trusted IP set fails to create | Only **1 trusted IP set** per account per Region (hard quota) | Keep `ip_sets` to a single entry; consolidate addresses into one list (≤ 2,000 entries) |
 | `AccessDeniedException` creating the detector | Terraform identity lacks `guardduty:CreateDetector` or `iam:CreateServiceLinkedRole` | Grant the detector actions and SLR creation for `guardduty.amazonaws.com` |
 | Member invitations stay `Invited`, never `Enabled` | Member account hasn't accepted, or this isn't the delegated-admin account | Accept in the member account, or use Organizations auto-enable; manage `members` only from the primary account |
@@ -638,7 +638,7 @@ filter_arns = {
 - [Managing multiple accounts in GuardDuty (delegated administrator)](https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_accounts.html)
 - [Filtering and suppressing GuardDuty findings](https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_filter-findings.html)
 - Terraform: [`aws_guardduty_detector`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/guardduty_detector) · [`aws_guardduty_filter`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/guardduty_filter) · [`aws_guardduty_member`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/guardduty_member) · [`aws_guardduty_publishing_destination`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/guardduty_publishing_destination) · [`aws_guardduty_ipset`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/guardduty_ipset) · [`aws_guardduty_threatintelset`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/guardduty_threatintelset)
-- Sibling modules: `tf-mod-aws-s3-bucket`, `tf-mod-aws-kms`, `tf-mod-aws-security-hub`, `tf-mod-aws-config`, `tf-mod-aws-eventbridge`
+- Sibling modules: `terraform-aws-s3-bucket`, `terraform-aws-kms`, `terraform-aws-security-hub`, `terraform-aws-config`, `terraform-aws-eventbridge`
 - Module internals: `SCOPE.md`
 
 ---
